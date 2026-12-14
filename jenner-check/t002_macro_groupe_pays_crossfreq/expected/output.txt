@@ -1,0 +1,15 @@
+                                                   The Jenner System               22:30 Monday, December 14, 2026     1
+
+                                                                                             North               South
+Obs                                              groupe_bed    Africa      Asia    Europe   America   Oceania   America
+
+ 1    Premier tier des pays ayant le moins de lits /millier     0.000     0.000    28.571     0.000     0.000    14.286
+ 2    Premier tier des pays ayant le moins de lits /millier     0.000     0.000    66.667     0.000     0.000    33.333
+ 3    Premier tier des pays ayant le moins de lits /millier     0.000     0.000   100.000     0.000     0.000   100.000
+ 4            Deuxieme tier ayant le moins de lits /millier    14.286    14.286     0.000     0.000     0.000     0.000
+ 5            Deuxieme tier ayant le moins de lits /millier    50.000    50.000     0.000     0.000     0.000     0.000
+ 6            Deuxieme tier ayant le moins de lits /millier   100.000   100.000     0.000     0.000     0.000     0.000
+ 7              Dernier tier ayant le plus de lits /millier     0.000     0.000     0.000    14.286    14.286     0.000
+ 8              Dernier tier ayant le plus de lits /millier     0.000     0.000     0.000    50.000    50.000     0.000
+ 9              Dernier tier ayant le plus de lits /millier     0.000     0.000     0.000   100.000   100.000     0.000
+

@@ -1,0 +1,10 @@
+                                                   The Jenner System               22:30 Monday, December 14, 2026     1
+
+                                                  The MEANS Procedure
+
+                            Variable             N    N Miss         Minimum         Maximum
+                            ----------------------------------------------------------------
+                            new_cases           96         0           51.50          888.00
+                            stringency_index    80        16           41.00           48.00
+                            ----------------------------------------------------------------
+

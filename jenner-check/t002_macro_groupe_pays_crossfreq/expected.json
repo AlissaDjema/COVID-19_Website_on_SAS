@@ -1,0 +1,22 @@
+{
+  "_captured_at": "2026-12-14T22:30:15.778237Z",
+  "_captured_run_id": "r_f78711bdcfcf45c097018cb7508987f8",
+  "status": "ok",
+  "exit_code": 1,
+  "log_contains": [
+    "NOTE: The data set PROJET.COVID has 96 observations and 17 variables.",
+    "NOTE: The data set PROJET.COVID has 96 observations and 19 variables.",
+    "NOTE: The data set WORK.PAYS has 7 observations and 19 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": [
+      "The variable missing in the DROP, KEEP, or RENAME list has never been referenced.",
+      "The variable _label_ in the DROP, KEEP, or RENAME list has never been referenced."
+    ]
+  }
+}

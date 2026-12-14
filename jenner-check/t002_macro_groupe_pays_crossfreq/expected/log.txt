@@ -1,0 +1,324 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* mock sample with the same shape as owid-covid-data.csv (8 locations x 12 days) */
+5          libname projet ".";
+NOTE: Libref PROJET was successfully assigned as follows:
+      Engine:        PARQUET
+      Physical Name: /tmp/work/r_f78711bdcfcf45c097018cb7508987f8
+6
+7          data projet.covid;
+8          	length iso_code $ 25 continent $ 25 location $ 25;
+9          	do k=1 to 8;
+10         		select (k);
+11         			when (1) do; iso_code="FRA"; continent="Europe"; location="France"; end;
+12         			when (2) do; iso_code="DEU"; continent="Europe"; location="Germany"; end;
+13         			when (3) do; iso_code="BRA"; continent="South America"; location="Brazil"; end;
+14         			when (4) do; iso_code="IND"; continent="Asia"; location="India"; end;
+15         			when (5) do; iso_code="NGA"; continent="Africa"; location="Nigeria"; end;
+16         			when (6) do; iso_code="AUS"; continent="Oceania"; location="Australia"; end;
+17         			when (7) do; iso_code="USA"; continent="North America"; location="United States"; end;
+18         			otherwise do; iso_code="OWID_WRL"; continent=" "; location="World"; end;
+19         		end;
+20         		do d=0 to 11;
+21         			date=mdy(11,1,2020)-14*(11-d);
+22         			total_cases=1000*k+150*k*d;
+23         			new_cases=100*k+(d*k);
+24         			if k=5 and d=4 then new_cases=-20;
+25         			total_deaths=20*k+3*d;
+26         			total_cases_per_million=total_cases/10+k;
+27         			new_cases_per_million=new_cases/10;
+28         			total_deaths_per_million=total_deaths/5;
+29         			new_deaths_per_million=mod(d*k,7)/3;
+30         			human_development_index=0.4+0.07*k;
+31         			hospital_beds_per_thousand=1+0.5*k;
+32         			diabetes_prevalence=3+k;
+33         			aged_70_older=2+1.5*k;
+34         			if d>=2 then stringency_index=40+k; else stringency_index=.;
+35         			if k<6 then rare_var=.; else rare_var=d;
+36         			output;
+37         		end;
+38         	end;
+39         	drop k d;
+40         	format date yymmdd10.;
+41         run;
+
+NOTE: The data set PROJET.COVID has 96 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+42
+43         /* 1. CREATION FORMAT fmois : POUR EXTRAIRE LE MOISs*/
+44         PROC FORMAT library=work;
+45         	VALUE Fmois 1="Janvier" 2="Fevrier" 3="Mars" 4="Avril" 5="Mai" 6="Juin"
+46         		7="Juillet" 8="Aout" 9="Septembre" 10="Octobre" 11="Novembre" 12="Decembre";
+47         RUN;
+NOTE: Format FMOIS has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+48
+49
+50         data Projet.Covid;
+51         	set projet.covid;
+52         	mois=month(date);
+53         	format mois Fmois.;
+54         	where location ne "International";
+55
+56         	/*Comme on ne comprend pas cette modalité, donc on supprime*/
+57         	if continent=' ' then
+58         		continent="World";
+59         	continent=compress(continent);
+60
+61         	if total_deaths_per_million=. then
+62         		total_deaths_per_million=0;
+63
+64         	if total_cases_per_million ne 0 then
+65         		deaths_per_cases=(total_deaths_per_million / total_cases_per_million)*100;
+66
+67         	/*Pourcentage de mortalité des personnes atteintes du covid*/
+68         run;
+
+NOTE: There were 96 observations read from the data set PROJET.COVID.
+      WHERE location not = 'International';
+NOTE: The data set PROJET.COVID has 96 observations and 19 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+69
+70         %macro GROUPE_PAYS();
+71         	data pays;
+72         		set projet.covid;
+73         		where date=mdy(11, 01, 2020) and continent ne "World";
+74         	run;
+75
+76         	PROC UNIVARIATE DATA=pays noprint;
+77         		/* Grâce à la PROC UNIVARIATE nous formons 3 groupes selon la distribution des quantiles pour chaque variable*/
+78         		VAR total_deaths_per_million human_development_index
+79         			hospital_beds_per_thousand diabetes_prevalence;
+80         		OUTPUT OUT=TEMP PCTLPTS=33 66 PCTLPRE=deaths_ IDH_ bed_ diab_ PCTLNAME=q33
+81         			q66;
+82         	RUN;
+83
+84         	data _null_;
+85         		set TEMP;
+86         		call symput("deaths_q33", deaths_q33);
+87         		call symput("deaths_q66", deaths_q66);
+88         		call symput("IDH_q33", IDH_q33);
+89         		call symput("IDH_q66", IDH_q66);
+90         		call symput("Bed_q33", Bed_q33);
+91         		call symput("Bed_q66", Bed_q66);
+92         		call symput("diab_q33", diab_q33);
+93         		call symput("diab_q66", diab_q66);
+94         	run;
+95
+96         	PROC FORMAT library=work;
+97         		VALUE Format_deaths
+98         			0- &deaths_q33.="Premier tier des pays ayant le moins de morts /million"
+99         			&deaths_q33.<- &deaths_q66.="Deuxieme tier ayant le moins de morts /million"
+100        			&deaths_q66.<- high="Dernier tier ayant le plus de morts /million";
+101        		VALUE Format_IDH 0- &IDH_q33.="Premier tier des pays ayant le plus petit IDH"
+102        			&IDH_q33.<- &IDH_q66.="Deuxieme tier ayant le plus petit IDH"
+103        			&IDH_q66.<- 1="Dernier tier ayant le plus gros IDH";
+104        		VALUE Format_BED
+105        			0- &BED_q33.="Premier tier des pays ayant le moins de lits /millier"
+106        			&BED_q33.<- &BED_q66.="Deuxieme tier ayant le moins de lits /millier"
+107        			&BED_q66.<- high="Dernier tier ayant le plus de lits /millier";
+108        		VALUE Format_DIAB
+109        			0- &DIAB_q33.="Premier tier des pays ayant le moins de diabètes"
+110        			&DIAB_q33.<- &DIAB_q66.="Deuxieme tier ayant le moins de diabètes"
+111        			&DIAB_q66.<- 100="Dernier tier ayant le plus de diabètes";
+112        	RUN;
+113
+114        	PROC UNIVARIATE DATA=pays noprint;
+115        		VAR aged_70_older;
+116        		OUTPUT OUT=TEMP PCTLPTS=50 PCTLPRE=aged70_ PCTLNAME=q50;
+117        	RUN;
+118
+119        	data _null_;
+120        		set TEMP;
+121        		call symput("aged70_q50", aged70_q50);
+122        	run;
+123
+124        	proc format library=work;
+125        		value format_age
+126        			0 - &aged70_q50.="Pays où la part des plus de 70 ans est la plus faible"
+127        			&aged70_q50. - 100="Pays où la part des plus de 70 ans est la plus grande";
+128        	run;
+129
+130        %mend;
+131
+132        %MACRO APPLY_FORMAT(table_in=, table_out=);
+133        	data &table_out.;
+134        		set &table_in.;
+135        		groupe_IHD=human_development_index;
+136        		groupe_deaths=total_deaths_per_million;
+137        		groupe_bed=hospital_beds_per_thousand;
+138        		groupe_diab=diabetes_prevalence;
+139        		group_70=aged_70_older;
+140        		format groupe_IHD Format_IDH. groupe_deaths Format_deaths. groupe_bed
+141        			Format_bed. groupe_diab Format_diab. group_70 format_age.;
+142        	run;
+143
+144        %mend;
+145
+146        %macro transfo_crossfreq(var=, var2=);
+147        	ods exclude all;
+148        	ods output CrossTabFreqs=freq_tab (drop=table _table_ frequency _type_
+149        		missing);
+150
+151        	proc freq data=pays;
+152        		tables (&var.) * &var2. / nofreq nopercent norow;
+153        	run;
+154
+155        	PROC SORT DATA=freq_tab OUT=freq_tab;
+156        		BY &var.;
+157        	RUN;
+158
+159        	data freq_tab;
+160        		set freq_tab;
+161        		where colpercent ne .;
+162        	run;
+163
+164        	PROC TRANSPOSE DATA=freq_tab OUT=freq_tab;
+165        		id &var2.;
+166        		by &var.;
+167        	run;
+168
+169        	data freq_tab;
+170        		set freq_tab;
+171        		drop _name_ _label_;
+172        	run;
+173
+174        	ods output clear;
+175        	ods exclude none;
+176        %mend;
+177
+178        %GROUPE_PAYS;
+
+NOTE: There were 7 observations read from the data set PROJET.COVID.
+      WHERE (date=MDY(11, 1, 2020)) and (continent not = 'World');
+NOTE: The data set WORK.PAYS has 7 observations and 19 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: The data set WORK.TEMP has 1 observations and 8 variables.
+NOTE: PROCEDURE UNIVARIATE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+
+NOTE: There were 1 observations read from the data set WORK.TEMP.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Format FORMAT_DEATHS has been output.
+NOTE: Format FORMAT_IDH has been output.
+NOTE: Format FORMAT_BED has been output.
+NOTE: Format FORMAT_DIAB has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: The data set WORK.TEMP has 1 observations and 1 variables.
+NOTE: PROCEDURE UNIVARIATE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+
+NOTE: There were 1 observations read from the data set WORK.TEMP.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Format FORMAT_AGE has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+179        %APPLY_FORMAT(table_in=pays, table_out=pays);
+
+NOTE: There were 7 observations read from the data set WORK.PAYS.
+NOTE: The data set WORK.PAYS has 7 observations and 24 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+180        %APPLY_FORMAT(table_in=projet.covid, table_out=projet.covid);
+
+NOTE: There were 96 observations read from the data set PROJET.COVID.
+NOTE: The data set PROJET.COVID has 96 observations and 24 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+181
+182        %transfo_crossfreq(var=groupe_bed, var2=continent);
+WARNING: The variable missing in the DROP, KEEP, or RENAME list has never been referenced.
+NOTE: PROCEDURE FREQ used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 28 observations read from the data set WORK.FREQ_TAB.
+NOTE: The data set WORK.FREQ_TAB has 28 observations and 5 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 18 observations read from the data set WORK.FREQ_TAB.
+      WHERE colpercent not = .;
+NOTE: The data set WORK.FREQ_TAB has 18 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: The data set WORK.FREQ_TAB has 9 observations and 8 variables.
+NOTE: PROCEDURE TRANSPOSE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+WARNING: The variable _label_ in the DROP, KEEP, or RENAME list has never been referenced.
+
+NOTE: There were 9 observations read from the data set WORK.FREQ_TAB.
+NOTE: The data set WORK.FREQ_TAB has 9 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: ODS OUTPUT: All output destinations closed.
+183
+184        proc print data=freq_tab;
+185        run;
+
+NOTE: There were 9 observations read from the data set WORK.FREQ_TAB.
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+

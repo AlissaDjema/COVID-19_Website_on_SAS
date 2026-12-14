@@ -1,0 +1,235 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* mock sample with the same shape as owid-covid-data.csv (8 locations x 12 days) */
+5          libname projet ".";
+NOTE: Libref PROJET was successfully assigned as follows:
+      Engine:        PARQUET
+      Physical Name: /tmp/work/r_1bfb596dd1d349b49f1db684e659efdc
+6
+7          data projet.covid;
+8          	length iso_code $ 25 continent $ 25 location $ 25;
+9          	do k=1 to 8;
+10         		select (k);
+11         			when (1) do; iso_code="FRA"; continent="Europe"; location="France"; end;
+12         			when (2) do; iso_code="DEU"; continent="Europe"; location="Germany"; end;
+13         			when (3) do; iso_code="BRA"; continent="South America"; location="Brazil"; end;
+14         			when (4) do; iso_code="IND"; continent="Asia"; location="India"; end;
+15         			when (5) do; iso_code="NGA"; continent="Africa"; location="Nigeria"; end;
+16         			when (6) do; iso_code="AUS"; continent="Oceania"; location="Australia"; end;
+17         			when (7) do; iso_code="USA"; continent="North America"; location="United States"; end;
+18         			otherwise do; iso_code="OWID_WRL"; continent=" "; location="World"; end;
+19         		end;
+20         		do d=0 to 11;
+21         			date=mdy(11,1,2020)-14*(11-d);
+22         			total_cases=1000*k+150*k*d;
+23         			new_cases=100*k+(d*k);
+24         			if k=5 and d=4 then new_cases=-20;
+25         			total_deaths=20*k+3*d;
+26         			total_cases_per_million=total_cases/10+k;
+27         			new_cases_per_million=new_cases/10;
+28         			total_deaths_per_million=total_deaths/5;
+29         			new_deaths_per_million=mod(d*k,7)/3;
+30         			human_development_index=0.4+0.07*k;
+31         			hospital_beds_per_thousand=1+0.5*k;
+32         			diabetes_prevalence=3+k;
+33         			aged_70_older=2+1.5*k;
+34         			if d>=2 then stringency_index=40+k; else stringency_index=.;
+35         			if k<6 then rare_var=.; else rare_var=d;
+36         			output;
+37         		end;
+38         	end;
+39         	drop k d;
+40         	format date yymmdd10.;
+41         run;
+
+NOTE: The data set PROJET.COVID has 96 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+42
+43         %MACRO MISSING_PERCENT(table_in=, percent=, table_out=);
+44         	proc means data=&table_in. noprint;
+45         		output out=missing_data (drop=_type_);
+46         	run;
+47
+48         	data missing_data;
+49         		set missing_data;
+50         		where _Stat_='N';
+51
+52         		if _N_=1 then
+53         			call symput("n_total", _FREQ_);
+54         	run;
+55
+56         	%put &n_total.;
+57
+58         	proc transpose data=missing_data out=missing_data;
+59         	run;
+60
+61         	data missing_data;
+62         		set missing_data;
+63         		where _name_ NE '_FREQ_' and Col1 > (&n_total. * &percent.)/100;
+64         		rename _name_=keep_var;
+65         	run;
+66
+67         	proc sql noprint;
+68         		SELECT keep_var INTO :keep_var separated BY ' ' FROM missing_data;
+69         	quit;
+70
+71         	%put keep_var=&keep_var;
+72
+73         	data &table_out.;
+74         		set &table_in.;
+75         		keep _character_ &keep_var.;
+76         	run;
+77         %mend;
+78
+79         %macro REPLACE_NEG(table_in=, table_out=);
+80         	proc means data=&table_in. NOPRINT;
+81         		output out=negative_data (drop=_freq_ _type_);
+82         	run;
+83
+84         	data negative_data;
+85         		set negative_data;
+86         		where _Stat_='MIN';
+87         	run;
+88
+89         	proc transpose data=negative_data out=negative_data;
+90         	run;
+91
+92         	data negative_data;
+93         		set negative_data;
+94         		where Col1 < 0;
+95         		rename _name_=neg_var;
+96         	run;
+97
+98         	proc sql noprint;
+99         		SELECT neg_var INTO :neg_var separated BY ' ' FROM negative_data;
+100        		SELECT count(*) INTO :nb FROM negative_data;
+101        	quit;
+102
+103        	%put neg_var=&neg_var;
+104        	%put nb=&nb;
+105
+106        	DATA &table_out. (DROP=correct);
+107        		SET &table_in.;
+108
+109        		%do i=1 %to &nb.;
+110        			%let x=%scan(&neg_var, &i., ' ');
+111        			RETAIN correct;
+112
+113        			IF &x. >=0 THEN
+114        				correct=&x;
+115        			ELSE
+116        				&x.=correct;
+117        		%end;
+118        	RUN;
+119
+120        %mend;
+121
+122        %MISSING_PERCENT(table_in=projet.covid, percent=40, table_out=projet.covid);
+NOTE: The data set WORK.MISSING_DATA has 5 observations and 16 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+
+NOTE: There were 1 observations read from the data set WORK.MISSING_DATA.
+      WHERE _Stat_='N';
+NOTE: The data set WORK.MISSING_DATA has 1 observations and 16 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+96
+NOTE: The data set WORK.MISSING_DATA has 15 observations and 2 variables.
+NOTE: PROCEDURE TRANSPOSE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 13 observations read from the data set WORK.MISSING_DATA.
+      WHERE (_name_ not = '_FREQ_') and (Col1>((96*40)/100));
+NOTE: The data set WORK.MISSING_DATA has 13 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+keep_var=date total_cases new_cases total_deaths total_cases_per_million new_cases_per_million total_deaths_per_million new_deaths_per_million human_development_index hospital_beds_per_thousand diabetes_prevalence aged_70_older stringency_index
+
+NOTE: There were 96 observations read from the data set PROJET.COVID.
+NOTE: The data set PROJET.COVID has 96 observations and 16 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+123
+124        %REPLACE_NEG(table_in=projet.covid, table_out=projet.covid);
+NOTE: The data set WORK.NEGATIVE_DATA has 5 observations and 14 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 1 observations read from the data set WORK.NEGATIVE_DATA.
+      WHERE _Stat_='MIN';
+NOTE: The data set WORK.NEGATIVE_DATA has 1 observations and 14 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: The data set WORK.NEGATIVE_DATA has 13 observations and 2 variables.
+NOTE: PROCEDURE TRANSPOSE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 2 observations read from the data set WORK.NEGATIVE_DATA.
+      WHERE Col1<0;
+NOTE: The data set WORK.NEGATIVE_DATA has 2 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+neg_var=new_cases new_cases_per_million
+nb=       2
+
+NOTE: There were 96 observations read from the data set PROJET.COVID.
+NOTE: The data set PROJET.COVID has 96 observations and 16 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+125
+126        proc means data=projet.covid n nmiss min max maxdec=2;
+127        	var new_cases stringency_index;
+128        run;
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
