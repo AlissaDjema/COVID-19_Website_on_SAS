@@ -1,0 +1,178 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* mock sample with the same shape as owid-covid-data.csv (8 locations x 12 days) */
+5          libname projet ".";
+NOTE: Libref PROJET was successfully assigned as follows:
+      Engine:        PARQUET
+      Physical Name: /tmp/work/r_c8bc7d1fafb94792ad6c2996a54c8f56
+6
+7          data projet.covid;
+8          	length iso_code $ 25 continent $ 25 location $ 25;
+9          	do k=1 to 8;
+10         		select (k);
+11         			when (1) do; iso_code="FRA"; continent="Europe"; location="France"; end;
+12         			when (2) do; iso_code="DEU"; continent="Europe"; location="Germany"; end;
+13         			when (3) do; iso_code="BRA"; continent="South America"; location="Brazil"; end;
+14         			when (4) do; iso_code="IND"; continent="Asia"; location="India"; end;
+15         			when (5) do; iso_code="NGA"; continent="Africa"; location="Nigeria"; end;
+16         			when (6) do; iso_code="AUS"; continent="Oceania"; location="Australia"; end;
+17         			when (7) do; iso_code="USA"; continent="North America"; location="United States"; end;
+18         			otherwise do; iso_code="OWID_WRL"; continent=" "; location="World"; end;
+19         		end;
+20         		do d=0 to 11;
+21         			date=mdy(11,1,2020)-14*(11-d);
+22         			total_cases=1000*k+150*k*d;
+23         			new_cases=100*k+(d*k);
+24         			if k=5 and d=4 then new_cases=-20;
+25         			total_deaths=20*k+3*d;
+26         			total_cases_per_million=total_cases/10+k;
+27         			new_cases_per_million=new_cases/10;
+28         			total_deaths_per_million=total_deaths/5;
+29         			new_deaths_per_million=mod(d*k,7)/3;
+30         			human_development_index=0.4+0.07*k;
+31         			hospital_beds_per_thousand=1+0.5*k;
+32         			diabetes_prevalence=3+k;
+33         			aged_70_older=2+1.5*k;
+34         			if d>=2 then stringency_index=40+k; else stringency_index=.;
+35         			if k<6 then rare_var=.; else rare_var=d;
+36         			output;
+37         		end;
+38         	end;
+39         	drop k d;
+40         	format date yymmdd10.;
+41         run;
+
+NOTE: The data set PROJET.COVID has 96 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+42
+43         /* 1. CREATION FORMAT fmois : POUR EXTRAIRE LE MOISs*/
+44         PROC FORMAT library=work;
+45         	VALUE Fmois 1="Janvier" 2="Fevrier" 3="Mars" 4="Avril" 5="Mai" 6="Juin"
+46         		7="Juillet" 8="Aout" 9="Septembre" 10="Octobre" 11="Novembre" 12="Decembre";
+47         RUN;
+NOTE: Format FMOIS has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+48
+49
+50         data Projet.Covid;
+51         	set projet.covid;
+52         	mois=month(date);
+53         	format mois Fmois.;
+54         	where location ne "International";
+55
+56         	/*Comme on ne comprend pas cette modalité, donc on supprime*/
+57         	if continent=' ' then
+58         		continent="World";
+59         	continent=compress(continent);
+60
+61         	if total_deaths_per_million=. then
+62         		total_deaths_per_million=0;
+63
+64         	if total_cases_per_million ne 0 then
+65         		deaths_per_cases=(total_deaths_per_million / total_cases_per_million)*100;
+66
+67         	/*Pourcentage de mortalité des personnes atteintes du covid*/
+68         run;
+
+NOTE: There were 96 observations read from the data set PROJET.COVID.
+      WHERE location not = 'International';
+NOTE: The data set PROJET.COVID has 96 observations and 19 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+69
+70         %macro MAX_BY_MONTH(table_in=, table_out=, nb=, var_use=);
+71         	data continent_for_analyse;
+72         		set &table_in.;
+73         		where continent ne "World" and mois ne 11 and mois ne 12;
+74         	run;
+75
+76         	%do i=1 %to &nb.;
+77         		%let x=%scan(&var_use., &i., ' ');
+78
+79         		PROC MEANS DATA=continent_for_analyse (drop=date) MAX noprint;
+80         			class mois;
+81         			var &x.;
+82         			OUTPUT OUT=MAX_&x. (drop=_TYPE_ _FREQ_) max=&x.
+83         			maxid(&x.(continent))=Continent&i.
+84         			maxid(&x.(location))=Pays&i.;
+85         		RUN;
+86
+87         	%end;
+88
+89         	data &table_out.;
+90         		set MAX_%scan(&var_use., 1, ' ');
+91         	run;
+92
+93         	%do i=2 %to &nb.;
+94         		%let x=%scan(&var_use., &i., ' ');
+95
+96         		data &table_out.;
+97         			merge &table_out. MAX_&x.;
+98         			by mois;
+99         		run;
+100
+101        	%end;
+102        %mend;
+103
+104        %MAX_BY_MONTH(table_in=projet.covid, table_out=max_continent, nb=2, var_use=total_cases_per_million new_cases_per_million);
+
+NOTE: There were 77 observations read from the data set PROJET.COVID.
+      WHERE (continent not = 'World') and (mois not = 11) and (mois not = 12);
+NOTE: The data set WORK.CONTINENT_FOR_ANALYSE has 77 observations and 19 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: The data set WORK.MAX_TOTAL_CASES_PER_MILLION has 7 observations and 4 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: The data set WORK.MAX_NEW_CASES_PER_MILLION has 7 observations and 4 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 7 observations read from the data set WORK.MAX_TOTAL_CASES_PER_MILLION.
+NOTE: The data set WORK.MAX_CONTINENT has 7 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 7 observations read from the data set WORK.MAX_CONTINENT.
+NOTE: There were 7 observations read from the data set WORK.MAX_NEW_CASES_PER_MILLION.
+NOTE: The data set WORK.MAX_CONTINENT has 7 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+105
+106        proc print data=max_continent;
+107        run;
+
+NOTE: There were 7 observations read from the data set WORK.MAX_CONTINENT.
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+

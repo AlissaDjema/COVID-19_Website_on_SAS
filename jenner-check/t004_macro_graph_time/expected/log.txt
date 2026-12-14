@@ -1,0 +1,250 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* mock sample with the same shape as owid-covid-data.csv (8 locations x 12 days) */
+5          libname projet ".";
+NOTE: Libref PROJET was successfully assigned as follows:
+      Engine:        PARQUET
+      Physical Name: /tmp/work/r_0aa246232be443f1a412949e59ba9422
+6
+7          data projet.covid;
+8          	length iso_code $ 25 continent $ 25 location $ 25;
+9          	do k=1 to 8;
+10         		select (k);
+11         			when (1) do; iso_code="FRA"; continent="Europe"; location="France"; end;
+12         			when (2) do; iso_code="DEU"; continent="Europe"; location="Germany"; end;
+13         			when (3) do; iso_code="BRA"; continent="South America"; location="Brazil"; end;
+14         			when (4) do; iso_code="IND"; continent="Asia"; location="India"; end;
+15         			when (5) do; iso_code="NGA"; continent="Africa"; location="Nigeria"; end;
+16         			when (6) do; iso_code="AUS"; continent="Oceania"; location="Australia"; end;
+17         			when (7) do; iso_code="USA"; continent="North America"; location="United States"; end;
+18         			otherwise do; iso_code="OWID_WRL"; continent=" "; location="World"; end;
+19         		end;
+20         		do d=0 to 11;
+21         			date=mdy(11,1,2020)-14*(11-d);
+22         			total_cases=1000*k+150*k*d;
+23         			new_cases=100*k+(d*k);
+24         			if k=5 and d=4 then new_cases=-20;
+25         			total_deaths=20*k+3*d;
+26         			total_cases_per_million=total_cases/10+k;
+27         			new_cases_per_million=new_cases/10;
+28         			total_deaths_per_million=total_deaths/5;
+29         			new_deaths_per_million=mod(d*k,7)/3;
+30         			human_development_index=0.4+0.07*k;
+31         			hospital_beds_per_thousand=1+0.5*k;
+32         			diabetes_prevalence=3+k;
+33         			aged_70_older=2+1.5*k;
+34         			if d>=2 then stringency_index=40+k; else stringency_index=.;
+35         			if k<6 then rare_var=.; else rare_var=d;
+36         			output;
+37         		end;
+38         	end;
+39         	drop k d;
+40         	format date yymmdd10.;
+41         run;
+
+NOTE: The data set PROJET.COVID has 96 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+42
+43         /* 1. CREATION FORMAT fmois : POUR EXTRAIRE LE MOISs*/
+44         PROC FORMAT library=work;
+45         	VALUE Fmois 1="Janvier" 2="Fevrier" 3="Mars" 4="Avril" 5="Mai" 6="Juin"
+46         		7="Juillet" 8="Aout" 9="Septembre" 10="Octobre" 11="Novembre" 12="Decembre";
+47         RUN;
+NOTE: Format FMOIS has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+48
+49
+50         data Projet.Covid;
+51         	set projet.covid;
+52         	mois=month(date);
+53         	format mois Fmois.;
+54         	where location ne "International";
+55
+56         	/*Comme on ne comprend pas cette modalité, donc on supprime*/
+57         	if continent=' ' then
+58         		continent="World";
+59         	continent=compress(continent);
+60
+61         	if total_deaths_per_million=. then
+62         		total_deaths_per_million=0;
+63
+64         	if total_cases_per_million ne 0 then
+65         		deaths_per_cases=(total_deaths_per_million / total_cases_per_million)*100;
+66
+67         	/*Pourcentage de mortalité des personnes atteintes du covid*/
+68         run;
+
+NOTE: There were 96 observations read from the data set PROJET.COVID.
+      WHERE location not = 'International';
+NOTE: The data set PROJET.COVID has 96 observations and 19 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+69
+70         %macro GRAPH_TIME(table_in=, var_use=);
+71         	data continent_data;
+72         		set &table_in.;
+73         		keep continent;
+74
+75         	proc sort data=continent_data out=continent_data nodupkey;
+76         		by continent;
+77         	run;
+78
+79         	proc sql noprint;
+80         		SELECT continent INTO :continent separated BY ' ' FROM continent_data;
+81         		SELECT count(*) INTO :nb FROM continent_data;
+82         	quit;
+83
+84         	%put continent=&continent;
+85         	%put nb=&nb;
+86
+87         	%do i=1 %to &nb.-1;
+88         		%let x=%scan(&continent, &i., ' ');
+89
+90         		proc means data=&table_in. (where=(continent="&x.")) noprint;
+91         			class date;
+92         			var &var_use.;
+93         			output out=&x.(drop=_type_ _freq_) mean=&x.;
+94         		run;
+95
+96         		%put &x.;
+97         	%end;
+98
+99         	proc means data=&table_in. (where=(continent ne "World")) noprint;
+100        		class date;
+101        		var &var_use.;
+102        		output out=World(drop=_type_ _freq_) mean=World;
+103        	run;
+104
+105        	data All_continent;
+106        		merge &continent;
+107        		by date;
+108        	run;
+109
+110        	title1 "Évolution moyenne de &var_use. sur la période considérée ";
+111
+112        	proc sgplot data=all_continent;
+113        		series y=world x=date;
+114
+115        		%do i=1 %to &nb.-1;
+116        			%let x=%scan(&continent, &i., ' ');
+117        			series y=&x. x=date;
+118        		%end;
+119        	run;
+120
+121        %mend;
+122
+123        %GRAPH_TIME(table_in=projet.covid, var_use=new_cases_per_million);
+
+NOTE: There were 96 observations read from the data set PROJET.COVID.
+NOTE: The data set WORK.CONTINENT_DATA has 96 observations and 1 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: There were 96 observations read from the data set WORK.CONTINENT_DATA.
+NOTE: 89 observations with duplicate key values were deleted.
+NOTE: The data set WORK.CONTINENT_DATA has 7 observations and 1 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+continent=Africa Asia Europe NorthAmerica Oceania SouthAmerica World
+nb=       7
+NOTE: The data set WORK.AFRICA has 13 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+Africa
+NOTE: The data set WORK.ASIA has 13 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+Asia
+NOTE: The data set WORK.EUROPE has 13 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+Europe
+NOTE: The data set WORK.NORTHAMERICA has 13 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NorthAmerica
+NOTE: The data set WORK.OCEANIA has 13 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+Oceania
+NOTE: The data set WORK.SOUTHAMERICA has 13 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SouthAmerica
+NOTE: The data set WORK.WORLD has 13 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 13 observations read from the data set WORK.AFRICA.
+NOTE: There were 13 observations read from the data set WORK.ASIA.
+NOTE: There were 13 observations read from the data set WORK.EUROPE.
+NOTE: There were 13 observations read from the data set WORK.NORTHAMERICA.
+NOTE: There were 13 observations read from the data set WORK.OCEANIA.
+NOTE: There were 13 observations read from the data set WORK.SOUTHAMERICA.
+NOTE: There were 13 observations read from the data set WORK.WORLD.
+NOTE: The data set WORK.ALL_CONTINENT has 13 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.03 seconds
+      cpu time            0.03 seconds
+      
+
+NOTE: Listing image output written to ./ods_output/sgplot.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.18 seconds
+      cpu time            0.17 seconds
+      
+
+124
+125        proc print data=all_continent (obs=5);
+126        run;
+
+NOTE: There were 5 observations read from the data set WORK.ALL_CONTINENT.
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+

@@ -1,0 +1,13 @@
+                                                   The Jenner System               22:30 Monday, December 14, 2026     1
+
+                         total_                                              new_
+ Obs        mois   cases_per_million   Continent1     Pays1           cases_per_million   Continent2     Pays2
+
+  1            .          1757         NorthAmerica   United States          77.0         NorthAmerica   United States
+  2          Mai           707         NorthAmerica   United States          70.0         NorthAmerica   United States
+  3         Juin           917         NorthAmerica   United States          71.4         NorthAmerica   United States
+  4      Juillet          1127         NorthAmerica   United States          72.8         NorthAmerica   United States
+  5         Aout          1337         NorthAmerica   United States          74.2         NorthAmerica   United States
+  6    Septembre          1547         NorthAmerica   United States          75.6         NorthAmerica   United States
+  7      Octobre          1757         NorthAmerica   United States          77.0         NorthAmerica   United States
+

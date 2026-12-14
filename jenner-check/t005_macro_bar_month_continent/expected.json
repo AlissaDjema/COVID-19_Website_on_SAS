@@ -1,0 +1,18 @@
+{
+  "_captured_at": "2026-12-14T22:30:15.781114Z",
+  "_captured_run_id": "r_c9ac9af86ca348cd9c65ebe79ab509c8",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: The data set PROJET.COVID has 96 observations and 17 variables.",
+    "NOTE: The data set PROJET.COVID has 96 observations and 19 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}
